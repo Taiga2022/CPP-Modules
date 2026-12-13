@@ -1,0 +1,1 @@
+Build an exercise: `make -C exNN`. Run: `./exNN/bureaucrat`. Clean: `make -C exNN fclean`.

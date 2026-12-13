@@ -1,0 +1,1 @@
+C++98. Compile with `c++ -Wall -Wextra -Werror -std=c++98`. No external libraries; no STL containers or algorithms.

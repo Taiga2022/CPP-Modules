@@ -1,0 +1,1 @@
+CPP Module 05 submission root. Exercises are self-contained directories `ex00` through `ex03`; each builds an executable with its own Makefile. Requirements source: `en.subject.pdf`.

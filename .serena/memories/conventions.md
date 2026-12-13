@@ -1,0 +1,1 @@
+Class files are named after their UpperCamelCase class. Headers use include guards. Attributes required by subject stay private. Implement canonical form unless explicitly exempt.

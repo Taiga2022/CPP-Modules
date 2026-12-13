@@ -1,0 +1,1 @@
+For changed exercises: `make -C ex00 re && make -C ex01 re && make -C ex02 re && make -C ex03 re`, then run each `bureaucrat` executable.
