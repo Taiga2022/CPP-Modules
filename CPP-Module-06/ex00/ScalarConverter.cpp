@@ -66,18 +66,19 @@ void impossible() {
 
 std::string formatNumber(double value, bool isFloat) {
     std::ostringstream stream;
-    int maxPrecision = isFloat ? std::numeric_limits<float>::digits10 + 3
-                               : std::numeric_limits<double>::digits10 + 2;
-    for (int precision = 6; precision <= maxPrecision; ++precision) {
+    int digits = isFloat ? std::numeric_limits<float>::digits : std::numeric_limits<double>::digits;
+    int radix = isFloat ? std::numeric_limits<float>::radix : std::numeric_limits<double>::radix;
+    int maxPrecision = static_cast<int>(std::ceil(1.0 + digits * std::log10(static_cast<double>(radix))));
+    const int defaultPrecision = static_cast<int>(stream.precision());
+    for (int precision = defaultPrecision; precision <= maxPrecision; ++precision) {
         stream.str("");
         stream.clear();
         stream << std::setprecision(precision) << value;
         if (value != value || value == std::numeric_limits<double>::infinity() ||
             value == -std::numeric_limits<double>::infinity())
             break;
-        double parsed = std::strtod(stream.str().c_str(), NULL);
-        if ((isFloat && static_cast<float>(parsed) == static_cast<float>(value)) ||
-            (!isFloat && parsed == value))
+        if ((isFloat && std::strtof(stream.str().c_str(), NULL) == static_cast<float>(value)) ||
+            (!isFloat && std::strtod(stream.str().c_str(), NULL) == value))
             break;
     }
     std::string result = stream.str();
@@ -89,10 +90,20 @@ std::string formatNumber(double value, bool isFloat) {
     return result;
 }
 
-void printValue(double value) {
+bool hasNonZeroDigit(const std::string& literal) {
+    for (std::string::size_type i = 0; i < literal.size() && literal[i] != 'e' && literal[i] != 'E'; ++i) {
+        if (literal[i] >= '1' && literal[i] <= '9')
+            return true;
+    }
+    return false;
+}
+
+template <typename T>
+void printValue(T value) {
+    double numericValue = static_cast<double>(value);
     std::cout << "char: ";
-    if (value != value || value <= static_cast<double>(CHAR_MIN) - 1.0 ||
-        value >= static_cast<double>(CHAR_MAX) + 1.0)
+    if (numericValue != numericValue || numericValue <= static_cast<double>(CHAR_MIN) - 1.0 ||
+        numericValue >= static_cast<double>(CHAR_MAX) + 1.0)
         std::cout << "impossible";
     else {
         char c = static_cast<char>(value);
@@ -102,19 +113,19 @@ void printValue(double value) {
             std::cout << "'" << c << "'";
     }
     std::cout << "\nint: ";
-    if (value != value || value <= static_cast<double>(INT_MIN) - 1.0 ||
-        value >= static_cast<double>(INT_MAX) + 1.0)
+    if (numericValue != numericValue || numericValue <= static_cast<double>(INT_MIN) - 1.0 ||
+        numericValue >= static_cast<double>(INT_MAX) + 1.0)
         std::cout << "impossible";
     else
         std::cout << static_cast<int>(value);
     std::cout << "\nfloat: ";
-    if (value == value && value != std::numeric_limits<double>::infinity() &&
-        value != -std::numeric_limits<double>::infinity() &&
-        (value > std::numeric_limits<float>::max() || value < -std::numeric_limits<float>::max()))
+    if (numericValue == numericValue && numericValue != std::numeric_limits<double>::infinity() &&
+        numericValue != -std::numeric_limits<double>::infinity() &&
+        (numericValue > std::numeric_limits<float>::max() || numericValue < -std::numeric_limits<float>::max()))
         std::cout << "impossible";
     else
         std::cout << formatNumber(static_cast<float>(value), true) << 'f';
-    std::cout << "\ndouble: " << formatNumber(value, false) << '\n';
+    std::cout << "\ndouble: " << formatNumber(static_cast<double>(value), false) << '\n';
 }
 }
 
@@ -124,30 +135,44 @@ void ScalarConverter::convert(const std::string& literal) {
         impossible();
         return;
     }
-    double value;
-    if (type == CHAR)
-        value = static_cast<double>(literal[literal.size() == 3 ? 1 : 0]);
-    else {
-        errno = 0;
-        char* end = NULL;
-        if (type == FLOAT)
-            value = static_cast<double>(std::strtof(literal.c_str(), &end));
+    if (type == CHAR) {
+        printValue(literal[literal.size() == 3 ? 1 : 0]);
+    } else if (type == SPECIAL) {
+        double value;
+        if (literal[0] == 'n')
+            value = std::numeric_limits<double>::quiet_NaN();
         else
-            value = std::strtod(literal.c_str(), &end);
-        if (type == SPECIAL) {
-            if (literal[0] == 'n')
-                value = std::numeric_limits<double>::quiet_NaN();
-            else
-                value = literal[0] == '-' ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
-        } else if ((errno == ERANGE && (value == std::numeric_limits<double>::infinity() ||
-                                       value == -std::numeric_limits<double>::infinity())) ||
-                   (type == INT && (value < INT_MIN || value > INT_MAX))) {
+            value = literal[0] == '-' ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+        if (literal[literal.size() - 1] == 'f')
+            printValue(static_cast<float>(value));
+        else
+            printValue(value);
+    } else if (type == INT) {
+        errno = 0;
+        long value = std::strtol(literal.c_str(), NULL, 10);
+        if (errno == ERANGE || value < INT_MIN || value > INT_MAX) {
             impossible();
             return;
-        } else if (type == INT)
-            value = static_cast<double>(static_cast<int>(value));
-        else if (type == FLOAT)
-            value = static_cast<double>(static_cast<float>(value));
+        }
+        printValue(static_cast<int>(value));
+    } else {
+        errno = 0;
+        if (type == FLOAT) {
+            float value = std::strtof(literal.c_str(), NULL);
+            if (errno == ERANGE && (value == std::numeric_limits<float>::infinity() ||
+                                    value == -std::numeric_limits<float>::infinity() ||
+                                    (value == 0.0f && hasNonZeroDigit(literal))))
+                impossible();
+            else
+                printValue(value);
+        } else {
+            double value = std::strtod(literal.c_str(), NULL);
+            if (errno == ERANGE && (value == std::numeric_limits<double>::infinity() ||
+                                    value == -std::numeric_limits<double>::infinity() ||
+                                    (value == 0.0 && hasNonZeroDigit(literal))))
+                impossible();
+            else
+                printValue(value);
+        }
     }
-    printValue(value);
 }
